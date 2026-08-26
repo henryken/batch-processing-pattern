@@ -8,6 +8,8 @@ import io.temporal.workshop.batchprocessing.TaskQueues;
 import io.temporal.workshop.batchprocessing.pipeline.BatchIteratorInput;
 import io.temporal.workshop.batchprocessing.pipeline.BatchIteratorWorkflow;
 import io.temporal.workshop.batchprocessing.pipeline.NaiveWorkflow;
+import io.temporal.workshop.batchprocessing.pipeline.SlidingWindowInput;
+import io.temporal.workshop.batchprocessing.pipeline.SlidingWindowWorkflow;
 import io.temporal.workshop.batchprocessing.pipeline.FanOutInput;
 import io.temporal.workshop.batchprocessing.pipeline.FanOutWorkflow;
 import io.temporal.workshop.batchprocessing.warehouse.FakeDataWarehouse;
@@ -37,6 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
  * curl -X POST 'localhost:8080/pipeline/runs?records=10000&strategy=naive'
  * curl -X POST 'localhost:8080/pipeline/runs?records=10000&strategy=fan-out&batchSize=500'
  * curl -X POST 'localhost:8080/pipeline/runs?records=10000&strategy=iterator&batchSize=200'
+ * curl -X POST 'localhost:8080/pipeline/runs?records=10000&strategy=sliding-window&window=50'
  * }</pre>
  */
 @RestController
@@ -57,20 +60,27 @@ public class PipelineController {
      * point is to go look at it while it happens.
      *
      * @param records how many records to ingest
-     * @param batchSize records per segment; ignored by the naive strategy, which has no batches at
-     *     all. Each strategy falls back to its own default when this is left out, because a batch
+     * @param batchSize records per segment; ignored by {@code naive}, which has no batches at all,
+     *     and by {@code sliding-window}, whose runs are bounded by the window instead. Each strategy
+     *     falls back to its own default when this is left out, because a batch
      *     that suits a child workflow is not the same as one that suits a continue-as-new run.
      *     Worth turning by hand: drop it towards 1 under {@code fan-out} to watch the parent's
      *     history explode, or raise it under {@code iterator} to find where one run stops fitting
      *     inside the event budget.
+     * @param window how many child workflows may run at once; only {@code sliding-window} has a
+     *     dial for this at all — under every earlier strategy the number is whatever the worker's
+     *     activity slots allow. Query {@code getInFlightCount} on a running execution to watch it
+     *     hold.
      * @param strategy {@code naive} for one activity per record in a single execution,
-     *     {@code fan-out} for one child workflow per batch, or {@code iterator} for one
-     *     continue-as-new run per batch
+     *     {@code fan-out} for one child workflow per batch, {@code iterator} for one
+     *     continue-as-new run per batch, or {@code sliding-window} for one child workflow per
+     *     record with a fixed number of them running at any moment
      */
     @PostMapping("/runs")
     public RunStarted start(
             @RequestParam(defaultValue = "10000") @Min(0) int records,
             @RequestParam(required = false) @Min(1) Integer batchSize,
+            @RequestParam(required = false) @Min(1) Integer window,
             @RequestParam(defaultValue = "fan-out") String strategy) {
         // Every run starts from a clean scoreboard so the reported peak belongs to this run.
         dataWarehouse.reset();
@@ -121,12 +131,31 @@ public class PipelineController {
                         records,
                         input.runCount());
             }
+            case "sliding-window" -> {
+                SlidingWindowInput input =
+                        SlidingWindowInput.of(
+                                records,
+                                window == null ? SlidingWindowInput.DEFAULT_WINDOW_SIZE : window);
+                SlidingWindowWorkflow pipeline =
+                        workflowClient.newWorkflowStub(SlidingWindowWorkflow.class, options);
+                WorkflowExecution execution = WorkflowClient.start(pipeline::processRecords, input);
+                // As with `iterator`, this run id belongs to the first run only. Unlike `iterator`,
+                // this one is worth querying *while* it runs: getInFlightCount reports the window
+                // and getProcessedCount climbs as children signal in, so rule 4 is observable from
+                // outside instead of inferred afterwards. The children are in the UI too, one
+                // execution per record, named `<workflowId>/record-000123`.
+                yield new RunStarted(
+                        execution.getWorkflowId(),
+                        execution.getRunId(),
+                        records,
+                        input.approximateRunCount());
+            }
             default ->
                     throw new ResponseStatusException(
                             HttpStatus.BAD_REQUEST,
                             "unknown strategy '"
                                     + strategy
-                                    + "'; expected naive, fan-out or iterator");
+                                    + "'; expected naive, fan-out, iterator or sliding-window");
         };
     }
 
@@ -146,7 +175,9 @@ public class PipelineController {
      * @param runId the execution's first run — the {@code iterator} strategy leaves it behind at the
      *     first continue-as-new, so it says where the chain started, not where it is now
      * @param segments how many pieces the work splits into: child workflows for {@code fan-out},
-     *     continue-as-new runs for {@code iterator}, and 0 for {@code naive}, which splits into none
+     *     continue-as-new runs for {@code iterator}, and 0 for {@code naive}, which splits into
+     *     none. Approximate for {@code sliding-window}, whose final run stops when the range runs
+     *     out rather than when the window fills
      */
     public record RunStarted(String workflowId, String runId, int records, int segments) {}
 

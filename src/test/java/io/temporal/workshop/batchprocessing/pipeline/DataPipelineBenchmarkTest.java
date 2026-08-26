@@ -37,7 +37,10 @@ import org.springframework.test.context.ActiveProfiles;
  *   <li>{@link FanOutWorkflow} (fan-out to children) breaks rule 4, and only passes rule 3
  *       because the events moved into its children rather than going away;
  *   <li>{@link BatchIteratorWorkflow} (continue-as-new per batch) breaks only rule 4, and passes
- *       rule 3 outright — its events are not somewhere else, they are in a different run.
+ *       rule 3 outright — its events are not somewhere else, they are in a different run;
+ *   <li>{@link SlidingWindowWorkflow} (one child workflow per record, a fixed number running) is
+ *       the first strategy to pass all four, with rule 4 landing exactly on its window rather than
+ *       near it.
  * </ul>
  */
 @SpringBootTest
@@ -130,6 +133,51 @@ class DataPipelineBenchmarkTest {
 
         score(
                 "batch iterator (" + input.runCount() + " continue-as-new runs)",
+                execution,
+                reportedTotal,
+                elapsed);
+    }
+
+    /**
+     * Sliding Window: one child workflow per record, a fixed number of them running at any moment.
+     *
+     * <p>Rule 4 is the one to watch. Every earlier strategy's peak was a number nobody chose — the
+     * worker's activity slots showing through — so it moved between runs and moved again when the
+     * worker was retuned. This one should come out at exactly
+     * {@link SlidingWindowInput#DEFAULT_WINDOW_SIZE}, because one child holds one activity and the
+     * loop refuses to start the next child until a slot frees.
+     */
+    @Test
+    void slidingWindowWithBoundedConcurrency() {
+        SlidingWindowInput input = SlidingWindowInput.of(TOTAL_RECORDS);
+        SlidingWindowWorkflow pipeline =
+                workflowClient.newWorkflowStub(
+                        SlidingWindowWorkflow.class, options("data-pipeline-sliding-window"));
+
+        long startedAt = System.nanoTime();
+        WorkflowExecution execution = WorkflowClient.start(pipeline::processRecords, input);
+        int reportedTotal = WorkflowStub.fromTyped(pipeline).getResult(Integer.class);
+
+        Duration elapsed = since(startedAt);
+
+        // Rule 3 scores the first run alone, and unlike the fan-out diagnostic that is not hiding
+        // anything: every run in the chain costs the same couple of hundred events, and the
+        // per-record events live in TOTAL_RECORDS separate child executions. Which is the trade
+        // worth naming out loud — this strategy passes all four rules by spending one whole workflow
+        // execution per record.
+        log.info(
+                "  diagnostic: one child's history = {} events, and there are {} of them — the"
+                        + " parent is cheap because the work is somewhere else, and that somewhere"
+                        + " is {} executions rather than 20",
+                countHistoryEvents(
+                        WorkflowExecution.newBuilder()
+                                .setWorkflowId(execution.getWorkflowId() + "/" + RecordIds.of(0))
+                                .build()),
+                TOTAL_RECORDS,
+                TOTAL_RECORDS);
+
+        score(
+                "sliding window (window " + input.windowSize() + ", one child per record)",
                 execution,
                 reportedTotal,
                 elapsed);
