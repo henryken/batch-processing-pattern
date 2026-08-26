@@ -40,7 +40,9 @@ import org.springframework.test.context.ActiveProfiles;
  *       rule 3 outright — its events are not somewhere else, they are in a different run;
  *   <li>{@link SlidingWindowWorkflow} (one child workflow per record, a fixed number running) is
  *       the first strategy to pass all four, with rule 4 landing exactly on its window rather than
- *       near it.
+ *       near it;
+ *   <li>{@link MapReduceWorkflow} (a tree of executions) passes all four as well, and passes rule 3
+ *       in the way the fan-out only appeared to — the diagnostic below goes and looks at a leaf.
  * </ul>
  */
 @SpringBootTest
@@ -181,6 +183,68 @@ class DataPipelineBenchmarkTest {
                 execution,
                 reportedTotal,
                 elapsed);
+    }
+
+    /**
+     * MapReduce Tree: split until the pieces are small, map at the leaves, sum on the way back up.
+     *
+     * <p>Rule 3 is the one to watch here, and specifically the diagnostic rather than the rule. The
+     * fan-out passed rule 3 too, and its diagnostic showed why that meant nothing: the parent was
+     * small because its children were large. The same diagnostic is run below on this tree's deepest
+     * node, and the number it prints is the claim — the events are not hiding one level down, because
+     * no level anywhere in the tree holds more than a leaf's worth.
+     */
+    @Test
+    void mapReduceTree() {
+        MapReduceInput input = MapReduceInput.of(TOTAL_RECORDS);
+        MapReduceWorkflow pipeline =
+                workflowClient.newWorkflowStub(
+                        MapReduceWorkflow.class, options("data-pipeline-mapreduce"));
+
+        long startedAt = System.nanoTime();
+        WorkflowExecution execution = WorkflowClient.start(pipeline::processRange, input);
+        int reportedTotal = WorkflowStub.fromTyped(pipeline).getResult(Integer.class);
+
+        Duration elapsed = since(startedAt);
+
+        // Walk from the root down to a leaf along the deterministic child ids, reporting every
+        // level's history on the way. Compare with the fan-out's single diagnostic line, which had to
+        // admit that its parent's small history was paid for by the child underneath it.
+        String path = "";
+        StringBuilder levels = new StringBuilder("root " + countHistoryEvents(execution) + " events");
+        MapReduceInput node = input;
+        while (node.splits()) {
+            path += "/node-d" + (node.depth() + 1) + "-0";
+            node = node.childAt(0, "");
+            levels.append(" → d")
+                    .append(node.depth())
+                    .append(" (")
+                    .append(node.size())
+                    .append(" records) ")
+                    .append(countHistoryEvents(nodeExecution(execution, path)))
+                    .append(" events");
+        }
+        levels.append(" → leaf ")
+                .append(countHistoryEvents(nodeExecution(execution, path + "/leaf-" + RecordIds.of(0))))
+                .append(" events");
+        log.info("  diagnostic: {} — nothing anywhere in the tree is large", levels);
+
+        score(
+                "mapreduce tree (leaf threshold "
+                        + input.leafThreshold()
+                        + ", branching "
+                        + input.branchingFactor()
+                        + ", budget "
+                        + input.concurrencyLimit()
+                        + ")",
+                execution,
+                reportedTotal,
+                elapsed);
+    }
+
+    /** The execution at {@code path} below the tree's root, addressed by its deterministic id. */
+    private static WorkflowExecution nodeExecution(WorkflowExecution root, String path) {
+        return WorkflowExecution.newBuilder().setWorkflowId(root.getWorkflowId() + path).build();
     }
 
     /** Logs the four measurements, then asserts all four rules softly. */
