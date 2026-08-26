@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Console logging for the workshop: shorter than Boot's default pattern, and every workflow or
+  activity line is tagged with the execution it belongs to (see TemporalContextConverter).
+
+  Boot's defaults.xml is included for the %clr / %wEx conversion words and its own logger levels.
+  Levels still come from logging.level.* in application.yml — Boot applies those on top of this file.
+-->
+<configuration>
+
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <conversionRule conversionWord="temporalContext"
+                    class="io.temporal.workshop.batchprocessing.logging.TemporalContextConverter"/>
+
+    <!-- time  LEVEL [wf|act tag]  Logger : message -->
+    <property name="WORKSHOP_LOG_PATTERN"
+              value="%clr(%d{HH:mm:ss.SSS}){faint} %clr(%5p){}%temporalContext %clr(%logger{0}){magenta} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${WORKSHOP_LOG_PATTERN}</pattern>
+            <charset>${CONSOLE_LOG_CHARSET}</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+</configuration>

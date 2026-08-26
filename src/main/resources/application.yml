@@ -2,6 +2,12 @@ spring:
   application:
     name: batch-processing-pattern
 
+  # Colour the console even when the app is launched through Gradle, which hides the TTY.
+  # Set to "detect" (or unset) if you pipe the log somewhere that should stay plain.
+  output:
+    ansi:
+      enabled: always
+
   temporal:
     namespace: ${TEMPORAL_NAMESPACE:default}
     connection:

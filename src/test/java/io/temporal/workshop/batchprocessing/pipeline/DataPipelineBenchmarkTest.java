@@ -35,7 +35,9 @@ import org.springframework.test.context.ActiveProfiles;
  * <ul>
  *   <li>{@link NaivePipelineWorkflow} breaks rules 3 and 4;
  *   <li>{@link PipelineWorkflow} (fan-out to children) breaks rule 4, and only passes rule 3
- *       because the events moved into its children rather than going away.
+ *       because the events moved into its children rather than going away;
+ *   <li>{@link BatchIteratorWorkflow} (continue-as-new per batch) breaks only rule 4, and passes
+ *       rule 3 outright — its events are not somewhere else, they are in a different run.
  * </ul>
  */
 @SpringBootTest
@@ -98,6 +100,39 @@ class DataPipelineBenchmarkTest {
                                 .build()));
 
         score("fan-out (" + input.batchCount() + " child workflows)", execution, reportedTotal, elapsed);
+    }
+
+    /** Batch Iterator: one batch per run, continuing as new until the range is exhausted. */
+    @Test
+    void batchIteratorWithContinueAsNew() {
+        BatchIteratorInput input = BatchIteratorInput.of(TOTAL_RECORDS);
+        BatchIteratorWorkflow pipeline =
+                workflowClient.newWorkflowStub(
+                        BatchIteratorWorkflow.class, options("data-pipeline-iterator"));
+
+        long startedAt = System.nanoTime();
+        WorkflowExecution execution = WorkflowClient.start(pipeline::processRecords, input);
+
+        // getResult follows the continue-as-new chain to its end, so this one call spans every run
+        // and hands back the last one's total. The caller never learns the chain existed.
+        int reportedTotal = WorkflowStub.fromTyped(pipeline).getResult(Integer.class);
+
+        Duration elapsed = since(startedAt);
+
+        // `execution` still carries the *first* run's id, so rule 3 below scores that run alone.
+        // Unlike the fan-out diagnostic above, that is the whole story: the events rule 3 does not
+        // see belong to later runs that cost exactly the same, not to a child hiding the total.
+        log.info(
+                "  diagnostic: {} runs of {} records — the range decides how many runs there are,"
+                        + " never how large one gets",
+                input.runCount(),
+                input.batchSize());
+
+        score(
+                "batch iterator (" + input.runCount() + " continue-as-new runs)",
+                execution,
+                reportedTotal,
+                elapsed);
     }
 
     /** Logs the four measurements, then asserts all four rules softly. */
