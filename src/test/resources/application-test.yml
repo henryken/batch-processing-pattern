@@ -6,8 +6,11 @@ spring:
     test-server:
       enabled: true
     workers-auto-discovery:
+      enabled: true
       workflow-packages: io.temporal.workshop.batchprocessing
 
 logging:
   level:
     io.temporal: WARN
+    # Keep the workshop's own scoreboard and workflow logs visible above the SDK noise.
+    io.temporal.workshop: INFO

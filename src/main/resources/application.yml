@@ -13,6 +13,7 @@ spring:
     # Scan this package for @WorkflowImpl / @ActivityImpl beans and register them
     # on the worker for the task queue named in each annotation.
     workers-auto-discovery:
+      enabled: true
       workflow-packages: io.temporal.workshop.batchprocessing
 
     # Set to false to boot the app as a client only (no polling).
