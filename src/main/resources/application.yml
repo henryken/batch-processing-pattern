@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: batch-processing-pattern
+
+  temporal:
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    connection:
+      target: ${TEMPORAL_ADDRESS:127.0.0.1:7233}
+      # For Temporal Cloud, set the api-key (or mtls.*) properties and enable-https:
+      # api-key: ${TEMPORAL_API_KEY}
+      # enable-https: true
+
+    # Scan this package for @WorkflowImpl / @ActivityImpl beans and register them
+    # on the worker for the task queue named in each annotation.
+    workers-auto-discovery:
+      workflow-packages: io.temporal.workshop.batchprocessing
+
+    # Set to false to boot the app as a client only (no polling).
+    start-workers: true
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    io.temporal: INFO
+    io.temporal.workshop: DEBUG

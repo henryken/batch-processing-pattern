@@ -1,0 +1,13 @@
+spring:
+  temporal:
+    namespace: default
+    # Replaces the real connection with an in-process Temporal test server that
+    # supports time skipping. No external Temporal server is needed for tests.
+    test-server:
+      enabled: true
+    workers-auto-discovery:
+      workflow-packages: io.temporal.workshop.batchprocessing
+
+logging:
+  level:
+    io.temporal: WARN
