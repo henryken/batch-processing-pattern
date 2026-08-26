@@ -3,7 +3,7 @@ package io.temporal.workshop.batchprocessing.pipeline;
 import io.temporal.workflow.WorkflowInterface;
 import io.temporal.workflow.WorkflowMethod;
 
-/** Child of {@link PipelineWorkflow}: ingests one contiguous slice of the record range. */
+/** Child of {@link FanOutWorkflow}: ingests one contiguous slice of the record range. */
 @WorkflowInterface
 public interface BatchWorkflow {
 

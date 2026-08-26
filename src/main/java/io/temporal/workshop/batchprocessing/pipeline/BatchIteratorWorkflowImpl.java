@@ -15,7 +15,7 @@ import org.slf4j.Logger;
 /**
  * Sprint 1's answer to "what bounds this loop?": nothing bounds it, so stop writing it as a loop.
  *
- * <p>{@link NaivePipelineWorkflowImpl} fails because a workflow's history is append-only and one
+ * <p>{@link NaiveWorkflowImpl} fails because a workflow's history is append-only and one
  * execution has to keep all of it. The fix is not to schedule fewer activities overall — it is to
  * stop one execution from being responsible for all of them. Each run here handles exactly one
  * batch, then calls {@link Workflow#continueAsNew} to atomically close itself and start a fresh run
@@ -29,7 +29,7 @@ import org.slf4j.Logger;
  *       run costs about {@code 3 × batchSize} events no matter whether the chain covers 10,000
  *       records or 10,000,000; the range only decides how many runs there are, never how big one
  *       gets. Note that this is a genuine reduction rather than the relocation
- *       {@link PipelineWorkflowImpl} performs — there is no child execution quietly holding the
+ *       {@link FanOutWorkflowImpl} performs — there is no child execution quietly holding the
  *       events that left this one.
  *   <li><b>Pending activities</b> — fixed as a side effect. Only one batch is ever in flight, so the
  *       server's 2,000-pending-activity cap, the limit that stalls the naive workflow outright on a

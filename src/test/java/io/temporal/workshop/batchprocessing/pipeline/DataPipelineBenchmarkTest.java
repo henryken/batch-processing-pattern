@@ -33,8 +33,8 @@ import org.springframework.test.context.ActiveProfiles;
  * first. Both strategies here are expected to break rules — that is what the later sprints fix:
  *
  * <ul>
- *   <li>{@link NaivePipelineWorkflow} breaks rules 3 and 4;
- *   <li>{@link PipelineWorkflow} (fan-out to children) breaks rule 4, and only passes rule 3
+ *   <li>{@link NaiveWorkflow} breaks rules 3 and 4;
+ *   <li>{@link FanOutWorkflow} (fan-out to children) breaks rule 4, and only passes rule 3
  *       because the events moved into its children rather than going away;
  *   <li>{@link BatchIteratorWorkflow} (continue-as-new per batch) breaks only rule 4, and passes
  *       rule 3 outright — its events are not somewhere else, they are in a different run.
@@ -64,9 +64,9 @@ class DataPipelineBenchmarkTest {
     /** Baseline: one workflow, one activity per record, nothing bounding the loop. */
     @Test
     void naiveOneActivityPerRecord() {
-        NaivePipelineWorkflow pipeline =
+        NaiveWorkflow pipeline =
                 workflowClient.newWorkflowStub(
-                        NaivePipelineWorkflow.class, options("data-pipeline-naive"));
+                        NaiveWorkflow.class, options("data-pipeline-naive"));
 
         long startedAt = System.nanoTime();
         WorkflowExecution execution = WorkflowClient.start(pipeline::processRecords, TOTAL_RECORDS);
@@ -78,10 +78,10 @@ class DataPipelineBenchmarkTest {
     /** Fan-out: the parent delegates batches to child workflows and sums what they report. */
     @Test
     void fanOutWithChildWorkflows() {
-        PipelineInput input = PipelineInput.of(TOTAL_RECORDS);
-        PipelineWorkflow pipeline =
+        FanOutInput input = FanOutInput.of(TOTAL_RECORDS);
+        FanOutWorkflow pipeline =
                 workflowClient.newWorkflowStub(
-                        PipelineWorkflow.class, options("data-pipeline-fan-out"));
+                        FanOutWorkflow.class, options("data-pipeline-fan-out"));
 
         long startedAt = System.nanoTime();
         WorkflowExecution execution = WorkflowClient.start(pipeline::processRecords, input);

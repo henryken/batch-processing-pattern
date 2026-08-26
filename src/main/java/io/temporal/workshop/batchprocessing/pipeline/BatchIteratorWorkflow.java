@@ -8,7 +8,7 @@ import io.temporal.workflow.WorkflowMethod;
  * The Batch Iterator: one execution walks the whole range, but only ever a batch at a time, calling
  * {@code Workflow.continueAsNew()} between batches so no single run's history grows with the range.
  *
- * <p>To a caller this looks exactly like {@link NaivePipelineWorkflow} — start it once, wait once,
+ * <p>To a caller this looks exactly like {@link NaiveWorkflow} — start it once, wait once,
  * get one total back. The chain of runs underneath is an implementation detail the SDK hides:
  * {@code WorkflowStub.getResult()} follows continue-as-new links to the end and returns the last
  * run's result.

@@ -7,9 +7,9 @@ import io.temporal.client.WorkflowStub;
 import io.temporal.workshop.batchprocessing.TaskQueues;
 import io.temporal.workshop.batchprocessing.pipeline.BatchIteratorInput;
 import io.temporal.workshop.batchprocessing.pipeline.BatchIteratorWorkflow;
-import io.temporal.workshop.batchprocessing.pipeline.NaivePipelineWorkflow;
-import io.temporal.workshop.batchprocessing.pipeline.PipelineInput;
-import io.temporal.workshop.batchprocessing.pipeline.PipelineWorkflow;
+import io.temporal.workshop.batchprocessing.pipeline.NaiveWorkflow;
+import io.temporal.workshop.batchprocessing.pipeline.FanOutInput;
+import io.temporal.workshop.batchprocessing.pipeline.FanOutWorkflow;
 import io.temporal.workshop.batchprocessing.warehouse.FakeDataWarehouse;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;
@@ -84,20 +84,20 @@ public class PipelineController {
 
         return switch (strategy) {
             case "naive" -> {
-                NaivePipelineWorkflow pipeline =
-                        workflowClient.newWorkflowStub(NaivePipelineWorkflow.class, options);
+                NaiveWorkflow pipeline =
+                        workflowClient.newWorkflowStub(NaiveWorkflow.class, options);
                 WorkflowExecution execution =
                         WorkflowClient.start(pipeline::processRecords, records);
                 yield new RunStarted(
                         execution.getWorkflowId(), execution.getRunId(), records, 0);
             }
             case "fan-out" -> {
-                PipelineInput input =
-                        new PipelineInput(
+                FanOutInput input =
+                        new FanOutInput(
                                 records,
-                                batchSize == null ? PipelineInput.DEFAULT_BATCH_SIZE : batchSize);
-                PipelineWorkflow pipeline =
-                        workflowClient.newWorkflowStub(PipelineWorkflow.class, options);
+                                batchSize == null ? FanOutInput.DEFAULT_BATCH_SIZE : batchSize);
+                FanOutWorkflow pipeline =
+                        workflowClient.newWorkflowStub(FanOutWorkflow.class, options);
                 WorkflowExecution execution = WorkflowClient.start(pipeline::processRecords, input);
                 yield new RunStarted(
                         execution.getWorkflowId(),

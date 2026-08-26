@@ -31,12 +31,12 @@ import org.slf4j.Logger;
  * </ul>
  */
 @WorkflowImpl(taskQueues = TaskQueues.PIPELINE)
-public class PipelineWorkflowImpl implements PipelineWorkflow {
+public class FanOutWorkflowImpl implements FanOutWorkflow {
 
-    private static final Logger log = Workflow.getLogger(PipelineWorkflowImpl.class);
+    private static final Logger log = Workflow.getLogger(FanOutWorkflowImpl.class);
 
     @Override
-    public int processRecords(PipelineInput input) {
+    public int processRecords(FanOutInput input) {
         int batchCount = input.batchCount();
         String parentWorkflowId = Workflow.getInfo().getWorkflowId();
         log.info(

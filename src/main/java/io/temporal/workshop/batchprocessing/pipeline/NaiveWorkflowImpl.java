@@ -47,9 +47,9 @@ import org.slf4j.Logger;
  * <p>Every later sprint is a different answer to the same question: what bounds this loop?
  */
 @WorkflowImpl(taskQueues = TaskQueues.PIPELINE)
-public class NaivePipelineWorkflowImpl implements NaivePipelineWorkflow {
+public class NaiveWorkflowImpl implements NaiveWorkflow {
 
-    private static final Logger log = Workflow.getLogger(NaivePipelineWorkflowImpl.class);
+    private static final Logger log = Workflow.getLogger(NaiveWorkflowImpl.class);
 
     private final PipelineActivities activities =
             Workflow.newActivityStub(
